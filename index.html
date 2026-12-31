@@ -11,7 +11,9 @@
 <style>
 :root{color-scheme:dark;--bg:#0b1114;--s1:#141d21;--s2:#1c282d;--s3:#28363d;--ln:#ffffff14;--ink:#f2f6f7;--soft:#a5b5bc;--blau:#45a9e2;--gruen:#5cc48c;--rot:#ff6254;--sand:#f3c86f;--tuerkis:#62d2c6;--akz:var(--blau);--dk:#0b1114;--r:20px}
 body[data-main=ernaehrung]{--akz:var(--gruen)}
-*{box-sizing:border-box;min-width:0}[hidden],body.eigen .nurc,body:not(.eigen) .nure{display:none!important}
+*{box-sizing:border-box;min-width:0}/* kein Heranzoomen beim schnellen Doppeltippen; Zoomen mit zwei Fingern bleibt */
+*,*::before,*::after{touch-action:manipulation}button,summary,nav a,.btn{-webkit-user-select:none;user-select:none}
+[hidden],body.eigen .nurc,body:not(.eigen) .nure{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
 h2{font-size:36px}h3{font-size:23px}p{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer}a{color:inherit}
@@ -372,6 +374,7 @@ const kurz = s => +s.slice(8) + '.' + +s.slice(5, 7) + '.', lang = s => WT[P.wd(
 const zahl = n => n.toLocaleString('de-DE'), zeit = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 const today = () => P.K(new Date()), clamp = s => s < P.START ? P.START : s > P.END ? P.END : s;
 const ART = { gym: ['Studio', 'hantel', 'var(--rot)'], lauf: ['Park', 'schuh', 'var(--blau)'], lang: ['Lange Strecke', 'weg', 'var(--sand)'], schritte: ['Schritte', 'schritte', 'var(--tuerkis)'], ruhe: ['Ruhe', 'mond', '#93a7b0'], event: ['Besonderer Tag', 'stern', '#ffffff'] };
+addEventListener('dblclick', e => { if (!e.target.closest('input,textarea,select')) e.preventDefault(); }, { passive: false });
 /* Läuft die App bei Claude oder als eigene Offline-Version auf dem Handy? */
 const EIGEN = true; document.body.classList.toggle('eigen', EIGEN);
 const still0 = matchMedia('(prefers-reduced-motion: reduce)');
