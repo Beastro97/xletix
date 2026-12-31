@@ -341,7 +341,7 @@ dialog[open]{display:grid;grid-template-rows:minmax(0,1fr) auto;animation:hoch .
 .mg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;margin-top:16px;align-items:end}.mg .st{display:flex;align-items:center;background:var(--s2);border-radius:16px;padding:4px}.mg .st b{min-width:46px;text-align:center;font:700 24px/1 "Barlow Condensed",sans-serif}.mg .st .btn{background:var(--s3)}.mg label,.frm label{font-size:15px;font-weight:500;color:var(--soft)}.mg input{min-height:54px;font-weight:600;color:var(--ink)}.mit{position:relative;display:block}.mit input{padding-right:52px}.mit i{position:absolute;right:14px;top:50%;translate:0 -50%;font-style:normal;font-weight:600;color:var(--soft)}
 .frm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.frm input,.frm select{margin-top:6px;color:var(--ink);font-weight:600;width:100%;min-height:50px}.frm .ganz{grid-column:1/-1}.hin{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--s2);line-height:1.45;font-size:15px}.hin.gelb{background:#4a3c1e}
 #efuss{grid-template-columns:auto minmax(0,1fr)}#efuss.eins{grid-template-columns:minmax(0,1fr) auto}#estand{font-weight:600;line-height:1.3}#estand span{display:block;font-weight:400}
-#toast{position:fixed;z-index:9;left:50%;bottom:96px;translate:-50% 0;background:var(--ink);color:var(--dk);border-radius:16px;padding:6px 6px 6px 18px;display:flex;align-items:center;gap:12px;font-weight:600;box-shadow:0 12px 32px #000a;max-width:calc(100% - 32px);animation:hoch .25s}#toast .btn{background:#0b111418;min-height:44px;flex:none;margin:0}#toast span:last-child{padding-right:12px}
+#toast{width:max-content;position:fixed;z-index:9;left:50%;bottom:96px;translate:-50% 0;background:var(--ink);color:var(--dk);border-radius:16px;padding:6px 6px 6px 18px;display:flex;align-items:center;gap:12px;font-weight:600;box-shadow:0 12px 32px #000a;max-width:calc(100% - 32px);animation:hoch .25s}#toast .btn{background:#0b111418;min-height:44px;flex:none;margin:0}#toast span:last-child{padding-right:12px}
 @keyframes atmen{50%{opacity:.45}}.denkt{animation:atmen 1.6s infinite}
 </style>
 <dialog id="ein" aria-labelledby="eint"><button class="zu" id="eix" aria-label="Schließen"></button>
@@ -399,8 +399,8 @@ function save(id, fn) {
   const d = S[id] = Object.assign({ done: {}, kg: {} }, S[id]); d.done = { ...d.done }; d.kg = { ...d.kg }; fn(d);
   dirty[id] = 1; local(); clearTimeout(timers[id]); timers[id] = setTimeout(() => push(id), 500);
 }
-let offline = false;
-const sync = ok => { $('sync').textContent = EIGEN ? 'Deine Einträge liegen nur auf diesem Gerät.' + (offline ? ' Die App ist vollständig geladen und läuft auch ohne Internet.' : '') : ok ? 'Deine Einträge sind gespeichert und nur für dich sichtbar.' : 'Deine Einträge liegen gerade nur auf diesem Gerät und werden übertragen, sobald es geht.'; };
+let offline = 0, warum = ''; /* 0 lädt noch, 1 fertig, 2 geht hier nicht, 3 fehlgeschlagen */
+const sync = ok => { $('sync').textContent = EIGEN ? 'Deine Einträge liegen nur auf diesem Gerät.' + [' Die App wird gerade vollständig geladen. Lass sie bitte noch offen.', ' Die App ist vollständig geladen und läuft auch ohne Internet.', ' Hier kann sich die App nicht für den Betrieb ohne Internet speichern. Öffne sie über das Symbol auf deinem Home-Bildschirm.', ' Das Laden für den Betrieb ohne Internet hat nicht geklappt' + (warum ? ' (' + warum + ')' : '') + '. Schließ die App und öffne sie noch einmal mit Internet.'][offline] : ok ? 'Deine Einträge sind gespeichert und nur für dich sichtbar.' : 'Deine Einträge liegen gerade nur auf diesem Gerät und werden übertragen, sobald es geht.'; };
 const entry = s => S[s] || {};
 const wedding = () => { const w = (S[CFG] || {}).hochzeit; return /^2027-\d\d-\d\d$/.test(w || '') ? w : ''; };
 let days = {}; const rebuild = () => { days = {}; for (const d of P.all(wedding())) days[d.date] = d; };
@@ -904,12 +904,22 @@ if (EIGEN) {
   };
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     /* Änderungen von Claude holt sich die App selbst: beim Öffnen und spätestens alle 20 Minuten, sobald Internet da ist. Einträge bleiben unberührt. */
-    let alt = !!navigator.serviceWorker.controller, zuletzt = Date.now(), reg = null;
+    const neu = !navigator.serviceWorker.controller; let alt = !neu, zuletzt = Date.now(), reg = null;
+    const fertig = () => { if (offline === 1) return; offline = 1; sync(0); if (neu) toast('Fertig geladen. Die App läuft jetzt auch ohne Internet.', () => {}, 'Gut', true); };
+    const mist = e => { if (offline === 1) return; offline = 3; warum = String(e && (e.message || e.name) || e || '').slice(0, 120); sync(0); toast('Das Laden für ohne Internet hat nicht geklappt.', laden, 'Nochmal', true); };
+    const laden = () => {
+      offline = 0; warum = ''; sync(0);
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(x => {
+        reg = x; if (x.active) return fertig();
+        const w = x.installing || x.waiting; if (w) w.addEventListener('statechange', () => { if (w.state === 'activated') fertig(); else if (w.state === 'redundant' && !x.active) mist('Dateien nicht vollständig'); });
+        return navigator.serviceWorker.ready.then(fertig);
+      }).catch(e => { if (navigator.serviceWorker.controller) fertig(); else mist(e); });
+    };
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (alt) toast('Dein Plan wurde aktualisiert.', () => location.reload(), 'Anzeigen', true); alt = true; });
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(x => { reg = x; return navigator.serviceWorker.ready; }).then(() => { offline = true; sync(0); }).catch(() => {});
+    laden();
     const schau = () => { if (reg && !document.hidden && navigator.onLine && Date.now() - zuletzt > 12e5) { zuletzt = Date.now(); reg.update().catch(() => {}); } };
-    document.addEventListener('visibilitychange', schau); addEventListener('online', () => { zuletzt = 0; schau(); });
-  }
+    document.addEventListener('visibilitychange', schau); addEventListener('online', () => { if (offline === 3) return laden(); zuletzt = 0; schau(); });
+  } else { offline = 2; sync(0); }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 } else addEventListener('online', () => Object.keys(dirty).forEach(push));
 
